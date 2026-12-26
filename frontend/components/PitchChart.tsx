@@ -82,8 +82,6 @@ export function PitchChart({ chart, currentTime, duration, onSeek }: Props) {
         const x = timeToX(u.start_time, v);
         ctx.fillStyle = stripes ?? "#ffc45c33";
         ctx.fillRect(x, 0, timeToX(u.end_time, v) - x, v.height);
-        ctx.fillStyle = "#ffc45c";
-        ctx.fillText("uncertain", x + 6, 12);
       }
 
       for (const n of chart.notes) {

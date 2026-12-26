@@ -58,7 +58,7 @@ export default function SongPage() {
       <Link href="/" className="text-muted hover:text-text">
         ← All songs
       </Link>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight break-words">{song?.title ?? "Loading…"}</h1>
+      <h1 className="mt-4 text-3xl font-bold tracking-tight break-words">{song?.title ?? (error ? "Song" : "Loading…")}</h1>
       {error && (
         <p role="alert" className="mt-4 rounded-lg border border-bad p-4 text-bad">
           {error}

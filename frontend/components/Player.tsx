@@ -80,6 +80,23 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
       <div className="mt-4">
         <PitchChart chart={chart} currentTime={currentTime} duration={duration} onSeek={seek} />
       </div>
+      <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
+        <li>
+          <span aria-hidden className="mr-2 inline-block h-3 w-6 rounded bg-note" />
+          Melody
+        </li>
+        <li>
+          <span
+            aria-hidden
+            className="mr-2 inline-block h-3 w-6 bg-[repeating-linear-gradient(135deg,var(--color-warn)_0_2px,transparent_2px_6px)]"
+          />
+          Uncertain
+        </li>
+        <li>
+          <span aria-hidden className="mr-2 inline-block h-px w-6 bg-text align-middle" />
+          Voice as heard
+        </li>
+      </ul>
 
       <audio
         ref={audio}
