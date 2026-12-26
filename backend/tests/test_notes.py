@@ -5,7 +5,7 @@ from app.notes import build_chart
 from app.pitch import Frames, detect_pitch
 from synth import sing
 
-HOP = 256 / 22050
+HOP = 0.01
 
 
 def chart(audio):
@@ -76,7 +76,6 @@ def test_chart_is_valid_json():
     assert "NaN" not in text and "null" in text
 
 
-def test_moderate_confidence_is_trusted_but_low_is_not():
-    # On real songs, pitches rated 0.3 to 0.5 matched the vocal's harmonics 80 to 93% of the time.
-    assert pitches(build_chart(frames([60] * 40, [0.35] * 40))) == [60]
-    assert build_chart(frames([60] * 40, [0.25] * 40)).notes == []
+def test_only_confident_pitch_becomes_notes():
+    assert pitches(build_chart(frames([60] * 40, [0.75] * 40))) == [60]
+    assert build_chart(frames([60] * 40, [0.6] * 40)).notes == []

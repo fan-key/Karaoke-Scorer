@@ -6,10 +6,10 @@ from scipy.ndimage import median_filter
 
 from app.pitch import Frames
 
-ANALYSIS_VERSION = 2  # raise when the same audio would give a different chart
+ANALYSIS_VERSION = 3  # raise when the same audio would give a different chart
 
 ACTIVE_DB = -40  # quieter than this, relative to the loudest frame, is not singing
-MIN_CONFIDENCE = 0.3  # pYIN is cautious: checked against harmonics on real songs
+MIN_CONFIDENCE = 0.7  # of CREPE; chosen on real songs for coverage without many stray jumps
 MAX_OCTAVE_ERROR = 0.15  # seconds; a longer octave jump is treated as sung
 NOTE_GAP = 0.05
 PITCH_CHANGE = 0.8  # semitones; wide enough to keep vibrato in one note
@@ -136,4 +136,13 @@ def _split_by_pitch(index: np.ndarray, pitch: np.ndarray, hop: float) -> list[np
         if (index[i] - index[away] + 1) * hop >= PITCH_CHANGE_TIME:
             parts.append(index[start:away])
             start, away = away, None
-    return parts + [index[start:]]
+    parts.append(index[start:])
+
+    # The first swing of a vibrato can look like its own note until the rest is heard.
+    merged = [parts[0]]
+    for part in parts[1:]:
+        if abs(np.median(pitch[part]) - np.median(pitch[merged[-1]])) < PITCH_CHANGE:
+            merged[-1] = np.concatenate([merged[-1], part])
+        else:
+            merged.append(part)
+    return merged

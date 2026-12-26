@@ -1,12 +1,16 @@
-"""Audio to pitch frames, using pYIN."""
+"""Audio to pitch frames, using CREPE."""
+import logging
 from dataclasses import dataclass
 
 import librosa
 import numpy as np
 
-SAMPLE_RATE = 22050
-FRAME = 2048
-HOP = 256
+log = logging.getLogger(__name__)
+
+SAMPLE_RATE = 16000  # what CREPE was trained on
+FRAME = 1024
+HOP = 160
+MIN_PERIODICITY = 0.5  # below this there is no pitch worth showing
 
 
 @dataclass(frozen=True)
@@ -18,18 +22,43 @@ class Frames:
 
 
 def detect_pitch(audio: np.ndarray, sample_rate: int) -> Frames:
+    import torch  # slow to import, so the server starts without it
+
     if sample_rate != SAMPLE_RATE:
         audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=SAMPLE_RATE)
-    f0, _, confidence = librosa.pyin(
-        audio,
-        fmin=librosa.note_to_hz("C2"),
-        fmax=librosa.note_to_hz("C6"),
-        sr=SAMPLE_RATE,
-        frame_length=FRAME,
-        hop_length=HOP,
-    )
     rms = librosa.feature.rms(y=audio, frame_length=FRAME, hop_length=HOP)[0]
     level_db = 20 * np.log10(np.maximum(rms, 1e-10) / max(rms.max(), 1e-10))
     if rms.max() < 1e-4:  # digital silence has no peak worth comparing against
-        level_db = np.full(len(rms), -200.0)
-    return Frames(HOP / SAMPLE_RATE, 69 + 12 * np.log2(f0 / 440), confidence, level_db)
+        silent = np.zeros(len(rms))
+        return Frames(HOP / SAMPLE_RATE, np.full(len(rms), np.nan), silent, silent - 200)
+
+    result = None
+    try:
+        result = _predict(audio, "cuda" if torch.cuda.is_available() else "cpu")
+    except torch.cuda.OutOfMemoryError:
+        log.warning("Not enough GPU memory, finding the pitch on the CPU instead")
+    if result is None:  # outside the handler so the failed run's memory is freed
+        torch.cuda.empty_cache()
+        result = _predict(audio, "cpu")
+    hz, confidence = result
+    midi = np.where(confidence >= MIN_PERIODICITY, 69 + 12 * np.log2(hz / 440), np.nan)
+    return Frames(HOP / SAMPLE_RATE, midi, confidence, level_db)
+
+
+def _predict(audio: np.ndarray, device: str) -> tuple[np.ndarray, np.ndarray]:
+    import torch
+    import torchcrepe
+
+    with torch.no_grad():
+        hz, periodicity = torchcrepe.predict(
+            torch.from_numpy(audio)[None],
+            SAMPLE_RATE,
+            HOP,
+            fmin=65.0,  # C2
+            fmax=1050.0,  # C6
+            model="full",
+            batch_size=256,
+            device=device,
+            return_periodicity=True,
+        )
+    return hz[0].cpu().numpy(), periodicity[0].cpu().numpy()
