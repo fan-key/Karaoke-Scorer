@@ -151,7 +151,7 @@ Automated:
 - Bad files, bad links and unsafe IDs are rejected.
 - One test runs the real pipeline end to end, including Demucs.
 
-By ear: at least three real songs supplied by the user, including one with harmonies. The user judges whether the charts follow the lead melody. **Phase 2 does not start until they do.**
+By measurement, not by ear (changed 2026-12-27, the user cannot judge pitch by listening): notes are compared with expert annotations on recordings held back from tuning. Results are in the README. Pitch detection is CREPE, which replaced pYIN after it did better on real songs.
 
 ## Known risks
 

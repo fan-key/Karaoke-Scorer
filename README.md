@@ -45,4 +45,17 @@ cd ../frontend && npm test && npm run lint && npm run build
 ## Known limits
 
 - Songs up to 15 minutes and 100 MB, processed one at a time.
-- Harmonies, backing vocals and heavy reverb can produce wrong notes, sometimes confidently.
+- Harmonies, backing vocals and heavy reverb can produce wrong notes, sometimes confidently. The accuracy test below does not cover them.
+
+## Measured accuracy
+
+Tested on [vocadito](https://zenodo.org/records/5578807) (CC BY 4.0), solo singing with notes marked by two experts. These are the 20 recordings not looked at while choosing settings, mixed with equally loud music and separated again:
+
+| | App | Second expert |
+|---|---|---|
+| Notes drawn that match an expert's note (start within 100 ms, pitch within half a semitone) | 89% | |
+| Expert's notes found | 63% | |
+| Combined (F-score) | 74% | 76% |
+| While a note is drawn over an expert's note, within one semitone | 97.5% | |
+
+Most missed notes are very short, or repeat a pitch on a new syllable. On a GTX 1660 Ti Max-Q, songs of 3 to 5 minutes took 39 to 112 seconds.
