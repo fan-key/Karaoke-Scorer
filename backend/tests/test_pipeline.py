@@ -41,7 +41,7 @@ def record_statuses(store, monkeypatch):
     return seen
 
 
-def wait_for(store, song_id=ID, seconds=30):
+def wait_for(store, song_id=ID, seconds=90):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         song = store.get(song_id)

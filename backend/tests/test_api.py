@@ -19,7 +19,7 @@ def upload(client, content, filename="song.mp3"):
 
 
 def ready(client, song_id):
-    for _ in range(1000):
+    for _ in range(4500):  # the first pitch run in a new environment compiles for a while
         song = client.get(f"/songs/{song_id}").json()
         if song["status"] in ("READY", "FAILED"):
             assert song["status"] == "READY", song
