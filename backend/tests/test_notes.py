@@ -74,3 +74,9 @@ def test_noise_has_no_notes():
 def test_chart_is_valid_json():
     text = chart(sing([(60, .3), (None, .3)])).model_dump_json()
     assert "NaN" not in text and "null" in text
+
+
+def test_moderate_confidence_is_trusted_but_low_is_not():
+    # On real songs, pitches rated 0.3 to 0.5 matched the vocal's harmonics 80 to 93% of the time.
+    assert pitches(build_chart(frames([60] * 40, [0.35] * 40))) == [60]
+    assert build_chart(frames([60] * 40, [0.25] * 40)).notes == []

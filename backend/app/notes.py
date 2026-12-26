@@ -6,10 +6,10 @@ from scipy.ndimage import median_filter
 
 from app.pitch import Frames
 
-ANALYSIS_VERSION = 1  # raise when the same audio would give a different chart
+ANALYSIS_VERSION = 2  # raise when the same audio would give a different chart
 
 ACTIVE_DB = -40  # quieter than this, relative to the loudest frame, is not singing
-MIN_CONFIDENCE = 0.5
+MIN_CONFIDENCE = 0.3  # pYIN is cautious: checked against harmonics on real songs
 MAX_OCTAVE_ERROR = 0.15  # seconds; a longer octave jump is treated as sung
 NOTE_GAP = 0.05
 PITCH_CHANGE = 0.8  # semitones; wide enough to keep vibrato in one note
