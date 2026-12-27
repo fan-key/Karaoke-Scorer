@@ -115,6 +115,31 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
       <div className="mt-4">
         <PitchChart chart={chart} voice={voice} currentTime={currentTime} duration={duration} onSeek={seek} />
       </div>
+      <div className="mt-3 flex items-center gap-4">
+        <button
+          onClick={toggle}
+          onMouseDown={keepFocus}
+          title="Space"
+          aria-keyshortcuts="Space"
+          className="h-14 w-24 shrink-0 rounded-full bg-note font-semibold text-ink"
+        >
+          {playing ? "Pause" : "Play"}
+        </button>
+        <span className="w-10 text-right tabular-nums">{clock(time)}</span>
+        <input
+          type="range"
+          aria-label="Position in song"
+          aria-valuetext={`${clock(time)} of ${clock(duration)}`}
+          min={0}
+          max={duration}
+          step={0.1}
+          value={Math.min(time, duration)}
+          onChange={(e) => seek(Number(e.target.value))}
+          className="min-w-0 flex-1 accent-note"
+        />
+        <span className="w-10 tabular-nums">{clock(duration)}</span>
+      </div>
+
       <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
         <li>
           <span aria-hidden className="mr-2 inline-block h-3 w-6 rounded bg-note" />
@@ -164,31 +189,6 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
         singing={singing}
         onSinging={onSinging}
       />
-
-      <div className="mt-5 flex items-center gap-4">
-        <button
-          onClick={toggle}
-          onMouseDown={keepFocus}
-          title="Space"
-          aria-keyshortcuts="Space"
-          className="h-14 w-24 shrink-0 rounded-full bg-note font-semibold text-ink"
-        >
-          {playing ? "Pause" : "Play"}
-        </button>
-        <span className="w-10 text-right tabular-nums">{clock(time)}</span>
-        <input
-          type="range"
-          aria-label="Position in song"
-          aria-valuetext={`${clock(time)} of ${clock(duration)}`}
-          min={0}
-          max={duration}
-          step={0.1}
-          value={Math.min(time, duration)}
-          onChange={(e) => seek(Number(e.target.value))}
-          className="min-w-0 flex-1 accent-note"
-        />
-        <span className="w-10 tabular-nums">{clock(duration)}</span>
-      </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-5">
         <div role="group" aria-label="What to listen to" className="flex rounded-lg bg-panel p-1">
