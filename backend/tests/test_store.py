@@ -58,3 +58,12 @@ def test_save_survives_another_program_briefly_holding_the_file(tmp_path):
     held = open(tmp_path / A / "song.json")
     threading.Timer(.2, held.close).start()
     store.save(song)
+
+
+def test_one_damaged_record_does_not_hide_the_others(tmp_path):
+    store = SongStore(tmp_path)
+    store.save(Song(id=A, title="fine", source="upload"))
+    store.save(Song(id=B, title="damaged", source="upload"))
+    (tmp_path / B / "song.json").write_text("")
+    assert [s.title for s in store.list()] == ["fine"]
+    assert store.get(B) is None  # so adding the song again repairs it

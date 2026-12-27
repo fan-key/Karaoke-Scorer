@@ -18,16 +18,21 @@ class Frames:
     hop_seconds: float
     midi: np.ndarray  # NaN when unvoiced
     confidence: np.ndarray  # 0 to 1
-    level_db: np.ndarray  # relative to the loudest frame
+    level_db: np.ndarray  # relative to the loudest frame of the song
 
 
-def detect_pitch(audio: np.ndarray, sample_rate: int) -> Frames:
+def detect_pitch(audio: np.ndarray, sample_rate: int, song: np.ndarray | None = None) -> Frames:
+    """`song` is the full mix the vocals came from; without it, `audio` is its own reference."""
     import torch  # slow to import, so the server starts without it
 
+    loudest = 0.0
+    if song is not None:
+        scale = sample_rate / SAMPLE_RATE
+        loudest = librosa.feature.rms(y=song, frame_length=round(FRAME * scale), hop_length=round(HOP * scale)).max()
     if sample_rate != SAMPLE_RATE:
         audio = librosa.resample(audio, orig_sr=sample_rate, target_sr=SAMPLE_RATE)
     rms = librosa.feature.rms(y=audio, frame_length=FRAME, hop_length=HOP)[0]
-    level_db = 20 * np.log10(np.maximum(rms, 1e-10) / max(rms.max(), 1e-10))
+    level_db = 20 * np.log10(np.maximum(rms, 1e-10) / max(loudest, rms.max(), 1e-10))
     if rms.max() < 1e-4:  # digital silence has no peak worth comparing against
         silent = np.zeros(len(rms))
         return Frames(HOP / SAMPLE_RATE, np.full(len(rms), np.nan), silent, silent - 200)
@@ -48,6 +53,8 @@ def detect_pitch(audio: np.ndarray, sample_rate: int) -> Frames:
 def _predict(audio: np.ndarray, device: str) -> tuple[np.ndarray, np.ndarray]:
     import torch
     import torchcrepe
+
+    torchcrepe.convert.dither = lambda cents: cents  # it adds random noise, so charts would differ each run
 
     with torch.no_grad():
         hz, periodicity = torchcrepe.predict(

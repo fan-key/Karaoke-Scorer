@@ -8,7 +8,7 @@ from synth import sing
 
 
 def write_master(path, seconds):
-    voice = sing([(60, seconds / 2), (64, seconds / 2)], sample_rate=44100)
+    voice = sing([(60, seconds / 2), (64, seconds / 2)], sample_rate=44100, vibrato_semitones=.3)
     noise = np.random.default_rng(0).normal(0, .02, (len(voice), 2))
     sf.write(path, voice[:, None] + noise, 44100)
     return len(voice)
@@ -45,3 +45,7 @@ def test_real_separation_keeps_timeline(tmp_path):
         assert rate == 44100 and audio.shape == (length, 2)
     total = outputs[0][0] + outputs[1][0]
     assert np.isfinite(total).all() and np.abs(total).max() > .05
+
+    voice = sing([(60, 2.5), (64, 2.5)], sample_rate=44100, vibrato_semitones=.3)
+    in_vocals, in_instrumental = (abs(np.corrcoef(audio[:, 0], voice)[0, 1]) for audio, _ in outputs)
+    assert in_vocals > .9 and in_vocals > in_instrumental

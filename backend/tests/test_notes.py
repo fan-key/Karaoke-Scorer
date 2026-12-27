@@ -31,8 +31,9 @@ def test_melody_notes_and_timing():
         assert abs(n.start_time - start) <= .06 and abs(n.end_time - end) <= .06
 
 
-def test_vibrato_is_one_note():
-    assert pitches(chart(sing([(60, 1.5)], vibrato_semitones=.8))) == [60]
+@pytest.mark.parametrize("depth", [.4, .8, 1.0])
+def test_vibrato_is_one_note(depth):
+    assert pitches(chart(sing([(60, 1.5)], vibrato_semitones=depth))) == [60]
 
 
 def test_brief_octave_error_corrected():

@@ -30,6 +30,8 @@ class Pipeline:
             if song.status not in FINISHED and song.id not in self.queue.queue:
                 song.status, song.error = Status.FAILED, "Processing was interrupted. Try again."
                 self.store.save(song)
+            elif song.status == Status.READY and self._needs_processing(song):
+                self._enqueue(song)
         threading.Thread(target=self._work, daemon=True).start()
 
     def submit(self, song: Song, upload: Path | None = None) -> Song:
@@ -94,9 +96,11 @@ class Pipeline:
             if song.source == "youtube":
                 enter(Status.DOWNLOADING)
                 source, song.title = download_youtube(song.video_id, folder)
+                self.store.save(song)
             else:
                 source = folder / "source.bin"
-            song.duration = normalise(source, master)
+            normalise(source, master)
+        song.duration = sf.info(master).duration
         for leftover in folder.glob("source.*"):
             leftover.unlink()
 
@@ -105,7 +109,8 @@ class Pipeline:
 
         enter(Status.EXTRACTING_PITCH)
         audio, sample_rate = sf.read(vocals, dtype="float32")
-        frames = detect_pitch(audio.mean(axis=1), sample_rate)
+        mix, _ = sf.read(master, dtype="float32")
+        frames = detect_pitch(audio.mean(axis=1), sample_rate, mix.mean(axis=1))
 
         enter(Status.VALIDATING)
         chart = build_chart(frames)

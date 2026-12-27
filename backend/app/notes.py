@@ -6,9 +6,9 @@ from scipy.ndimage import median_filter
 
 from app.pitch import Frames
 
-ANALYSIS_VERSION = 3  # raise when the same audio would give a different chart
+ANALYSIS_VERSION = 4  # raise when the same audio would give a different chart
 
-ACTIVE_DB = -40  # quieter than this, relative to the loudest frame, is not singing
+ACTIVE_DB = -35  # relative to the song; sung notes were louder, leakage in instrumentals was below -40
 MIN_CONFIDENCE = 0.7  # of CREPE; chosen on real songs for coverage without many stray jumps
 MAX_OCTAVE_ERROR = 0.15  # seconds; a longer octave jump is treated as sung
 NOTE_GAP = 0.05

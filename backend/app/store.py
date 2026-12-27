@@ -1,5 +1,6 @@
 """Songs on disk: one folder each."""
 import hashlib
+import logging
 import os
 import re
 import threading
@@ -10,6 +11,8 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+log = logging.getLogger(__name__)
 
 
 class Status(StrEnum):
@@ -43,7 +46,10 @@ def song_id_for_video(video_id: str) -> str:
 
 def write_atomic(path: Path, text: str) -> None:
     partial = path.with_name(path.name + ".partial")
-    partial.write_text(text, encoding="utf-8")
+    with partial.open("w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())  # or a power cut could leave an empty file
     # Windows refuses while another program, such as a virus scanner, has the file open.
     for wait in (.05, .1, .2, .4, .8):
         try:
@@ -67,11 +73,17 @@ class SongStore:
     def get(self, song_id: str) -> Song | None:
         path = self.folder(song_id) / "song.json"
         with self.lock:
-            return Song.model_validate_json(path.read_text(encoding="utf-8")) if path.exists() else None
+            if not path.exists():
+                return None
+            try:
+                return Song.model_validate_json(path.read_text(encoding="utf-8"))
+            except ValueError:
+                log.exception("Ignoring damaged record %s", path)
+                return None
 
     def list(self) -> list[Song]:
         songs = [self.get(path.parent.name) for path in self.root.glob("*/song.json")]
-        return sorted(songs, key=lambda s: s.created_at, reverse=True)
+        return sorted(filter(None, songs), key=lambda s: s.created_at, reverse=True)
 
     def save(self, song: Song) -> None:
         folder = self.folder(song.id)

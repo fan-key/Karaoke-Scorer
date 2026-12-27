@@ -9,7 +9,7 @@ import soundfile as sf
 from app import pipeline as pipeline_module
 from app.notes import Chart
 from app.pipeline import Pipeline
-from app.sources import UserError
+from app.sources import UserError, normalise
 from app.store import Song, SongStore, Status
 from synth import sing
 
@@ -138,6 +138,40 @@ def test_no_melody_fails(store, tmp_path, separations):
     assert (song.status, song.error) == ("FAILED", "No clear melody was found in this song.")
 
 
+def test_faint_leakage_in_an_instrumental_is_not_a_melody(store, tmp_path, monkeypatch):
+    def separate(master, vocals, instrumental):
+        shutil.copy(master, instrumental)
+        leak = sing([(60, 1.0), (64, 1.0)], sample_rate=44100) * .005
+        sf.write(vocals, np.column_stack([leak, leak]), 44100, subtype="PCM_24")
+
+    monkeypatch.setattr(pipeline_module, "separate", separate)
+    sf.write(tmp_path / "band.wav", np.random.default_rng(0).normal(0, .2, 88200), 44100)
+    pipeline = Pipeline(store)
+    pipeline.submit(upload(store, tmp_path / "band.wav"))
+    pipeline.process(ID)
+    assert store.get(ID).error == "No clear melody was found in this song."
+
+
+def test_charts_from_an_older_analysis_are_redone_at_startup(store, wav, separations):
+    pipeline = Pipeline(store)
+    pipeline.submit(upload(store, wav))
+    pipeline.process(ID)
+    store.save(store.get(ID).model_copy(update={"analysis_version": 0}))
+    pipeline = Pipeline(store)
+    pipeline.start()
+    assert store.get(ID).analysis_version != 0 or store.get(ID).status != "READY"
+    assert wait_for(store).analysis_version > 0
+
+
+def test_duration_survives_a_crash_right_after_decoding(store, wav, separations):
+    song = upload(store, wav)
+    normalise(wav, store.folder(ID) / "master.flac")
+    pipeline = Pipeline(store)
+    pipeline.submit(song)
+    pipeline.process(ID)
+    assert store.get(ID).duration == pytest.approx(2, abs=.01)
+
+
 @pytest.mark.parametrize("error,shown", [
     (UserError("Plain reason."), "Plain reason."),
     (RuntimeError("secret detail"), "Something went wrong while processing this song."),
@@ -168,6 +202,6 @@ def test_real_pipeline(store, tmp_path):
     pipeline.submit(upload(store, tmp_path / "song.wav"))
     pipeline.process(ID)
     song = store.get(ID)
-    print(song)
-    # Demucs need not treat a synthetic tone as a voice; real songs judge accuracy.
-    assert song.status == "READY" or song.error == "No clear melody was found in this song."
+    assert song.status == "READY", song.error
+    chart = Chart.model_validate_json((store.folder(ID) / "chart.json").read_text())
+    assert [n.midi_note for n in chart.notes] == [60, 64, 67]

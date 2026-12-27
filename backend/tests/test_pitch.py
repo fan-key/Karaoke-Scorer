@@ -40,3 +40,8 @@ def test_out_of_memory_retries_on_cpu(monkeypatch):
     f = detect_pitch(sing([(69, 1.0)]), 22050)
     assert tried == ["cuda", "cpu"]
     assert np.nanmedian(f.midi) == 69
+
+
+def test_same_audio_always_gives_the_same_pitch():
+    audio = sing([(60, 1.0)], vibrato_semitones=.5)
+    np.testing.assert_array_equal(detect_pitch(audio, 22050).midi, detect_pitch(audio, 22050).midi)
