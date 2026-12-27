@@ -33,6 +33,6 @@ def test_real_leaps_by_one_singer_are_kept():
 
 def test_upper_voice_is_followed_from_the_start_of_a_doubled_chorus():
     # The notes at 0:57 of a real song, where the chorus was charted low after a low verse.
-    audio = np.concatenate([sing([(53, .5)]), doubled([64, 65, 67, 70, 69, 67])])
-    chart = charted(audio, [53, 64, 65, 55, 58, 57, 67])
-    assert [n.midi_note for n in chart.notes] == [53, 64, 65, 67, 70, 69, 67]
+    audio = np.concatenate([sing([(53, .5)]), doubled([64, 65, 67, 70, 69, 67]), sing([(65, .5)])])
+    chart = charted(audio, [53, 64, 65, 55, 58, 57, 67, 65])
+    assert [n.midi_note for n in chart.notes] == [53, 64, 65, 67, 70, 69, 67, 65]
