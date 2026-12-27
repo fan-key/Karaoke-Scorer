@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PitchChart } from "@/components/PitchChart";
 import { audioUrl, type AudioKind, type Chart, type Song } from "@/lib/api";
 
@@ -66,6 +66,20 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
     else audio.current.pause();
   }
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      // A button or link reached with the keyboard keeps its own use of Space.
+      if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey || (e.target as Element).closest("button, a")) return;
+      e.preventDefault();
+      if (!e.repeat) toggle();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  // Clicking a button with the mouse must not leave it holding on to Space.
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
+
   return (
     <section className="mt-6">
       <p className="text-muted">
@@ -114,7 +128,13 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
       />
 
       <div className="mt-5 flex items-center gap-4">
-        <button onClick={toggle} className="h-14 w-24 shrink-0 rounded-full bg-note font-semibold text-ink">
+        <button
+          onClick={toggle}
+          onMouseDown={keepFocus}
+          title="Space"
+          aria-keyshortcuts="Space"
+          className="h-14 w-24 shrink-0 rounded-full bg-note font-semibold text-ink"
+        >
           {playing ? "Pause" : "Play"}
         </button>
         <span className="w-10 text-right tabular-nums">{clock(time)}</span>
@@ -139,6 +159,7 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
               key={value}
               aria-pressed={kind === value}
               onClick={() => switchTo(value)}
+              onMouseDown={keepFocus}
               className={`rounded-md px-4 py-2 ${kind === value ? "bg-line font-semibold" : "text-muted hover:text-text"}`}
             >
               {label}

@@ -84,7 +84,7 @@ export function PitchChart({ chart, currentTime, duration, onSeek }: Props) {
         ctx.fillRect(x, 0, timeToX(u.end_time, v) - x, v.height);
       }
 
-      for (const n of chart.notes) {
+      for (const [i, n] of chart.notes.entries()) {
         if (n.end_time < v.startTime || n.start_time > end) continue;
         const x = timeToX(n.start_time, v);
         const bar = Math.max(6, row * 0.8);
@@ -92,6 +92,15 @@ export function PitchChart({ chart, currentTime, duration, onSeek }: Props) {
         ctx.beginPath();
         ctx.roundRect(x, midiToY(n.midi_note, v) - bar / 2, Math.max(2, timeToX(n.end_time, v) - x - 1), bar, 4);
         ctx.fill();
+        // Faint, and only where the pitch changes and the name fits.
+        if (n.midi_note !== chart.notes[i - 1]?.midi_note) {
+          ctx.font = `10px ${font}`;
+          if (ctx.measureText(n.note_name).width <= timeToX(n.end_time, v) - x) {
+            ctx.fillStyle = "#9dacbb99";
+            ctx.fillText(n.note_name, x + 1, midiToY(n.midi_note, v) - bar / 2 - 7);
+          }
+          ctx.font = `12px ${font}`;
+        }
       }
 
       // The raw pitch that was heard, before it was turned into notes.
@@ -99,16 +108,13 @@ export function PitchChart({ chart, currentTime, duration, onSeek }: Props) {
       ctx.strokeStyle = "#eef3f7aa";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      let down = false;
+      let last: number | null = null;
       for (let i = Math.max(0, Math.floor(v.startTime / hop)); i < midi.length && i * hop < end; i++) {
         const m = midi[i];
-        if (m === null) {
-          down = false;
-          continue;
-        }
-        if (down) ctx.lineTo(timeToX(i * hop, v), midiToY(m, v));
-        else ctx.moveTo(timeToX(i * hop, v), midiToY(m, v));
-        down = true;
+        // Lift the pen across silence and sudden leaps, which are usually another voice.
+        if (m !== null && last !== null && Math.abs(m - last) < 6) ctx.lineTo(timeToX(i * hop, v), midiToY(m, v));
+        else if (m !== null) ctx.moveTo(timeToX(i * hop, v), midiToY(m, v));
+        last = m;
       }
       ctx.stroke();
 
