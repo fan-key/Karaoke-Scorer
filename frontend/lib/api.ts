@@ -30,6 +30,21 @@ export type Chart = {
   frames: { hop_seconds: number; midi: (number | null)[]; confidence: number[] };
 };
 
+export type LyricLine = { time: number; text: string };
+
+export type Lyrics = {
+  found: boolean;
+  query: string;
+  artist: string;
+  title: string;
+  lines: LyricLine[];
+  plain: string;
+  /** Whether the timing was matched to the singing in this recording. */
+  aligned: boolean;
+  /** Seconds to show lines later; negative is earlier. */
+  offset: number;
+};
+
 export type AudioKind = "original" | "vocals" | "instrumental";
 
 const LABELS: Record<Status, string> = {
@@ -66,12 +81,17 @@ export const uploadSong = (file: File) =>
     body: file,
   });
 
-export const addYoutube = (url: string) =>
-  request<Song>("/songs/youtube", {
+const post = <T>(path: string, body: object) =>
+  request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(body),
   });
+
+export const addYoutube = (url: string) => post<Song>("/songs/youtube", { url });
+export const getLyrics = (id: string) => request<Lyrics>(`/songs/${id}/lyrics`);
+export const searchLyrics = (id: string, query: string) => post<Lyrics>(`/songs/${id}/lyrics`, { query });
+export const moveLyrics = (id: string, offset: number) => post<Lyrics>(`/songs/${id}/lyrics/offset`, { offset });
 
 export const listSongs = () => request<Song[]>("/songs");
 export const getSong = (id: string) => request<Song>(`/songs/${id}`);

@@ -48,6 +48,12 @@ cd ../frontend && npm test && npm run lint && npm run build
 - Any octave counts, and on pitch means within half a semitone. Your voice stays in the browser and is not recorded.
 - Laptop speakers work, but the app says it can't hear you when the music is nearly as loud as your voice. Wired headphones are better; Bluetooth delay makes you look late.
 
+## Lyrics
+
+- Looked up once per song on [lrclib.net](https://lrclib.net), which receives only the artist and title words, then kept with the song.
+- The version that best fits the singing in your recording is chosen and shifted to match it. **Wrong words or timing?** under the lyrics lets you move them or search again.
+- Lyrics belong to their owners. Showing them on a public site may need a licence.
+
 ## Known limits
 
 - Songs up to 15 minutes and 100 MB, processed one at a time.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Lyrics } from "@/components/Lyrics";
 import { PitchChart } from "@/components/PitchChart";
 import { Sing } from "@/components/Sing";
 import { audioUrl, type AudioKind, type Chart, type Song } from "@/lib/api";
@@ -89,7 +90,7 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // A control reached with the keyboard keeps its own use of Space.
-      if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey || (e.target as Element).closest("button, a, input[type=checkbox]")) return;
+      if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey || (e.target as Element).closest("button, a, summary, input[type=checkbox], input[type=search]")) return;
       e.preventDefault();
       if (!e.repeat) toggle();
     }
@@ -135,6 +136,8 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
           You
         </li>
       </ul>
+
+      <Lyrics song={song} currentTime={currentTime} />
 
       <audio
         ref={audio}
