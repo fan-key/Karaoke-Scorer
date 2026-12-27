@@ -1,0 +1,236 @@
+"use client";
+
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { Chart } from "@/lib/api";
+import { micError, openMic } from "@/lib/mic";
+import { detectPitch, levelDb } from "@/lib/pitch";
+import { addPoint, gateDb, judge, leakOffset, targetsAt, toOctaveOf, type Point, type Verdict } from "@/lib/singing";
+
+const TICK = 25; // ms
+const CHECK_TICKS = 120; // 3 s of audible music
+const MUSIC_AUDIBLE = -50; // dB
+// shortcut: fixed allowance for speaker, mic and analysis delay; measure it if timing gets scored or on Bluetooth.
+const DELAY = 0.1;
+const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+const VERDICTS: Record<Verdict, { text: string; className: string }> = {
+  on: { text: "✓ On pitch", className: "text-note" },
+  low: { text: "▲ Too low – go higher", className: "text-warn" },
+  high: { text: "▼ Too high – go lower", className: "text-warn" },
+};
+
+type Props = {
+  chart: Chart;
+  audio: RefObject<HTMLAudioElement | null>;
+  voice: RefObject<Point[]>;
+  currentTime: () => number;
+  onSeek: (time: number) => void;
+  singing: boolean;
+  /** Called with true to start the instrumental, and false to stop. */
+  onSinging: (on: boolean) => void;
+};
+
+export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSinging }: Props) {
+  const [headphones, setHeadphones] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [heard, setHeard] = useState("");
+  const meter = useRef<HTMLMeterElement>(null);
+  const graph = useRef<{ context: AudioContext; music: AnalyserNode } | null>(null);
+  const release = useRef<(() => void) | null>(null);
+  const gone = useRef(false);
+
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      release.current?.();
+      void graph.current?.context.close();
+      graph.current = null;
+    };
+  }, []);
+
+  function stop(problem = "") {
+    release.current?.();
+    release.current = null;
+    setVerdict(null);
+    setHeard("");
+    setMessage("");
+    setError(problem);
+    onSinging(false);
+  }
+
+  async function start() {
+    if (!audio.current) return;
+    setStarting(true);
+    setError("");
+    try {
+      if (!graph.current) {
+        const context = new AudioContext();
+        const music = context.createAnalyser();
+        context.createMediaElementSource(audio.current).connect(music).connect(context.destination);
+        graph.current = { context, music };
+      }
+      await graph.current.context.resume();
+      const stream = await openMic(headphones);
+      if (gone.current) return stream.getTracks().forEach((track) => track.stop());
+      listen(stream);
+    } catch (e) {
+      setError(micError(e));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  function listen(stream: MediaStream) {
+    const { context, music } = graph.current!;
+    const source = context.createMediaStreamSource(stream);
+    const mic = context.createAnalyser();
+    mic.fftSize = music.fftSize = 4096;
+    source.connect(mic);
+
+    const micSamples = new Float32Array(mic.fftSize);
+    const musicSamples = new Float32Array(music.fftSize);
+    const from = currentTime();
+    const check: { mic: number; music: number }[] = [];
+    let offset: number | null = null;
+    let musicDb = -100;
+    let recent: number[] = [];
+    let candidate: { verdict: Verdict; ticks: number } | null = null;
+    let lastVoice = 0;
+    let lastVerdict = 0;
+
+    const timer = setInterval(() => {
+      const player = audio.current;
+      if (!player) return;
+      if (player.ended) return stop();
+      mic.getFloatTimeDomainData(micSamples);
+      music.getFloatTimeDomainData(musicSamples);
+      const micDb = levelDb(micSamples.subarray(-2048));
+      if (meter.current) meter.current.value = micDb;
+      if (player.paused) {
+        recent = [];
+        candidate = null;
+        lastVoice = performance.now();
+        setVerdict(null);
+        return setMessage("Paused");
+      }
+      // Leaked music arrives late and rings on, so let its level fall slowly.
+      musicDb = Math.max(levelDb(musicSamples.subarray(-2048)), musicDb - 1);
+
+      if (offset === null) {
+        setMessage("Stay quiet for a moment…");
+        if (musicDb > MUSIC_AUDIBLE) check.push({ mic: micDb, music: musicDb });
+        if (check.length < CHECK_TICKS) return;
+        // Echo cancellation needs the first second to settle.
+        offset = leakOffset(check.slice(CHECK_TICKS / 3));
+        lastVoice = performance.now();
+        return onSeek(from);
+      }
+
+      const now = performance.now();
+      const t = currentTime() - DELAY;
+      const targets = targetsAt(chart, t);
+      const pitch = micDb > gateDb(musicDb, offset) ? detectPitch(micSamples, context.sampleRate) : null;
+      if (pitch === null) {
+        recent = [];
+        candidate = null;
+        if (now - lastVerdict > 400) setVerdict(null);
+        if (now - lastVoice > 400) setHeard("");
+        if (!targets.length) lastVoice = Math.max(lastVoice, now - 1000);
+        setMessage(
+          !targets.length
+            ? "Wait for the next note"
+            : now - lastVoice > 2000
+              ? "Can't hear you clearly – sing closer or turn the music down"
+              : "Sing!",
+        );
+        return;
+      }
+
+      lastVoice = now;
+      // The middle of a few readings ignores a single wrong one.
+      recent = [...recent.slice(-4), pitch];
+      if (recent.length < 3) return;
+      const midi = [...recent].sort((a, b) => a - b)[recent.length >> 1];
+      const nearest = Math.round(midi);
+      setHeard(`${NAMES[((nearest % 12) + 12) % 12]}${Math.floor(nearest / 12) - 1}`);
+
+      const line = voice.current;
+      const near = targets[0]?.midi_note ?? line[line.length - 1]?.midi;
+      addPoint(line, { t, midi: near === undefined ? midi : toOctaveOf(midi, near) });
+
+      const result = judge(midi, targets);
+      if (!result) {
+        candidate = null;
+        if (now - lastVerdict > 400) setVerdict(null);
+        return setMessage("Wait for the next note");
+      }
+      candidate = candidate?.verdict === result ? { verdict: result, ticks: candidate.ticks + 1 } : { verdict: result, ticks: 1 };
+      if (candidate.ticks >= 4) {
+        lastVerdict = now;
+        setVerdict(result);
+      }
+    }, TICK);
+
+    const [track] = stream.getAudioTracks();
+    track.onended = () => stop("The microphone was disconnected.");
+    release.current = () => {
+      clearInterval(timer);
+      track.onended = null;
+      track.stop();
+      source.disconnect();
+    };
+    onSinging(true);
+  }
+
+  const shown = verdict && VERDICTS[verdict];
+  return (
+    <section aria-label="Sing along" className="mt-6 rounded-2xl bg-panel p-5">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <button
+          onClick={() => (singing ? stop() : void start())}
+          onMouseDown={(e) => e.preventDefault()}
+          disabled={starting}
+          className={`h-14 rounded-full px-7 font-semibold disabled:opacity-50 ${singing ? "bg-line" : "bg-voice text-ink"}`}
+        >
+          {starting ? "Starting…" : singing ? "Stop singing" : "Sing"}
+        </button>
+        {singing ? (
+          <>
+            <p className={`min-w-0 flex-1 text-2xl font-bold ${shown?.className ?? "text-muted"}`}>
+              {shown?.text ?? message}
+            </p>
+            <div className="flex items-center gap-3 text-muted">
+              <span className="w-10 text-right tabular-nums">{heard || "–"}</span>
+              <meter ref={meter} aria-label="Microphone level" min={-70} max={0} className="w-28" />
+            </div>
+          </>
+        ) : (
+          <label className="flex items-center gap-2 text-muted">
+            <input
+              type="checkbox"
+              checked={headphones}
+              onChange={(e) => setHeadphones(e.target.checked)}
+              className="size-4 accent-voice"
+            />
+            I&apos;m using headphones
+          </label>
+        )}
+      </div>
+      {!singing && !error && (
+        <p className="mt-3 text-sm text-muted">
+          Your voice shows as a blue line, and any octave counts. Without headphones, keep the volume low and sit close.
+          Nothing you sing is recorded.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-4 rounded-lg border border-bad p-4 text-bad">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

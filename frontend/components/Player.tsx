@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PitchChart } from "@/components/PitchChart";
+import { Sing } from "@/components/Sing";
 import { audioUrl, type AudioKind, type Chart, type Song } from "@/lib/api";
+import type { Point } from "@/lib/singing";
 
 const KINDS: [AudioKind, string][] = [
   ["original", "Original"],
@@ -21,6 +23,8 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
   const [time, setTime] = useState(0);
   const [volume, setVolume] = useState(1);
   const [error, setError] = useState("");
+  const [singing, setSinging] = useState(false);
+  const voice = useRef<Point[]>([]);
   const duration = song.duration ?? 0;
 
   const currentTime = useCallback(() => resume.current?.time ?? audio.current?.currentTime ?? 0, []);
@@ -46,6 +50,16 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
     resume.current ??= { time: audio.current.currentTime, playing: !audio.current.paused };
     setError("");
     setKind(next);
+  }
+
+  function onSinging(on: boolean) {
+    setSinging(on);
+    if (!audio.current) return;
+    if (!on) return audio.current.pause();
+    // Never the original: its singer leaking into the mic would look like perfect singing.
+    switchTo("instrumental");
+    if (resume.current) resume.current.playing = true;
+    else void play();
   }
 
   function loaded() {
@@ -92,7 +106,7 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
       )}
 
       <div className="mt-4">
-        <PitchChart chart={chart} currentTime={currentTime} duration={duration} onSeek={seek} />
+        <PitchChart chart={chart} voice={voice} currentTime={currentTime} duration={duration} onSeek={seek} />
       </div>
       <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
         <li>
@@ -108,12 +122,17 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
         </li>
         <li>
           <span aria-hidden className="mr-2 inline-block h-px w-6 bg-text align-middle" />
-          Voice as heard
+          Original singer
+        </li>
+        <li>
+          <span aria-hidden className="mr-2 inline-block h-1 w-6 rounded bg-voice align-middle" />
+          You
         </li>
       </ul>
 
       <audio
         ref={audio}
+        crossOrigin="anonymous"
         src={audioUrl(song.id, kind)}
         preload="auto"
         onLoadedMetadata={loaded}
@@ -125,6 +144,16 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
           setPlaying(false);
           setError("The audio couldn't be loaded. Is the karaoke server running?");
         }}
+      />
+
+      <Sing
+        chart={chart}
+        audio={audio}
+        voice={voice}
+        currentTime={currentTime}
+        onSeek={seek}
+        singing={singing}
+        onSinging={onSinging}
       />
 
       <div className="mt-5 flex items-center gap-4">
@@ -158,9 +187,10 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
             <button
               key={value}
               aria-pressed={kind === value}
+              disabled={singing && value !== "instrumental"}
               onClick={() => switchTo(value)}
               onMouseDown={keepFocus}
-              className={`rounded-md px-4 py-2 ${kind === value ? "bg-line font-semibold" : "text-muted hover:text-text"}`}
+              className={`rounded-md px-4 py-2 disabled:opacity-40 ${kind === value ? "bg-line font-semibold" : "text-muted hover:text-text"}`}
             >
               {label}
             </button>

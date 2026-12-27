@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { Chart } from "@/lib/api";
 import { midiRange, midiToY, noteAt, rowHeight, timeToX, xToTime, type View } from "@/lib/chart";
+import type { Point } from "@/lib/singing";
 
 const SECONDS = 12;
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -10,6 +11,8 @@ const SHARPS = new Set([1, 3, 6, 8, 10]);
 
 type Props = {
   chart: Chart;
+  /** What the user sang, in the melody's octave. */
+  voice: RefObject<Point[]>;
   currentTime: () => number;
   duration: number;
   onSeek: (time: number) => void;
@@ -42,7 +45,7 @@ function hatch(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   return ctx.createPattern(tile, "repeat");
 }
 
-export function PitchChart({ chart, currentTime, duration, onSeek }: Props) {
+export function PitchChart({ chart, voice, currentTime, duration, onSeek }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
 
@@ -118,6 +121,20 @@ export function PitchChart({ chart, currentTime, duration, onSeek }: Props) {
       }
       ctx.stroke();
 
+      ctx.strokeStyle = "#5aa9ff";
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      let before: Point | null = null;
+      for (const p of voice.current) {
+        if (p.t < v.startTime || p.t > end) continue;
+        const joined = before && p.t - before.t < 0.15 && Math.abs(p.midi - before.midi) < 6;
+        if (joined) ctx.lineTo(timeToX(p.t, v), midiToY(p.midi, v));
+        else ctx.moveTo(timeToX(p.t, v), midiToY(p.midi, v));
+        before = p;
+      }
+      ctx.stroke();
+
       ctx.fillStyle = "#0b0f14cc";
       ctx.fillRect(0, 0, 34, v.height);
       ctx.fillStyle = "#9dacbb";
@@ -149,7 +166,7 @@ export function PitchChart({ chart, currentTime, duration, onSeek }: Props) {
     }
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [chart, currentTime]);
+  }, [chart, voice, currentTime]);
 
   return (
     <canvas

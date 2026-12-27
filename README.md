@@ -1,6 +1,6 @@
 # Karaoke Scorer
 
-Turns a song into a melody chart you can check by ear. This is Phase 1: there is no microphone or scoring yet.
+Turns a song into a melody chart, and shows your voice on it as you sing: on pitch, too low or too high. There is no score yet.
 
 ## Setup (Windows, Python 3.11, Node 20)
 
@@ -42,6 +42,12 @@ cd ../frontend && npm test && npm run lint && npm run build
 - If downloads stop working, update the downloader: `.venv/Scripts/python -m pip install -U "yt-dlp[default,deno]"`.
 - Private, live and age-restricted videos are not supported.
 
+## Singing
+
+- Press **Sing** and stay quiet for the first 3 seconds, so the app can learn how much music the microphone picks up.
+- Any octave counts, and on pitch means within half a semitone. Your voice stays in the browser and is not recorded.
+- Laptop speakers work, but the app says it can't hear you when the music is nearly as loud as your voice. Wired headphones are better; Bluetooth delay makes you look late.
+
 ## Known limits
 
 - Songs up to 15 minutes and 100 MB, processed one at a time.
@@ -59,4 +65,14 @@ Tested on [vocadito](https://zenodo.org/records/5578807) (CC BY 4.0), solo singi
 | Combined (F-score) | 74% | 76% |
 | While a note is drawn over an expert's note, within one semitone | 97.3% | |
 
-Most missed notes are very short, or repeat a pitch on a new syllable. On a GTX 1660 Ti Max-Q, songs of 3 to 5 minutes took 39 to 112 seconds.
+Live singing, on all 40 vocadito recordings with one of three instrumentals added as if leaking from the speakers. This is a simulation, without a real room or microphone:
+
+| Leaked music | Singing heard | Heard pitch within half a semitone |
+|---|---|---|
+| None | 85% | 96% |
+| 20 dB below the voice | 81% | 97% |
+| 12 dB below | 62% | 98% |
+| 6 dB below | 24% | 96% |
+| Nobody singing | nothing shown | |
+
+Most missed notes in the chart are very short, or repeat a pitch on a new syllable. On a GTX 1660 Ti Max-Q, songs of 3 to 5 minutes took 39 to 112 seconds.
