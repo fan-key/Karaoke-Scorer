@@ -8,7 +8,8 @@ import { addPoint, gateDb, judge, leakOffset, targetsAt, toOctaveOf, type Point,
 
 const TICK = 25; // ms
 const CHECK_TICKS = 120; // 3 s of audible music
-const MUSIC_AUDIBLE = -50; // dB
+const MUSIC_AUDIBLE = -40; // dB; quieter music teaches nothing about how much leaks
+const MIC_MUTED = -95; // dB; a working mic always has some noise
 // shortcut: fixed allowance for speaker, mic and analysis delay; measure it if timing gets scored or on Bluetooth.
 const DELAY = 0.1;
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -93,7 +94,9 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
 
     const micSamples = new Float32Array(mic.fftSize);
     const musicSamples = new Float32Array(music.fftSize);
-    const from = currentTime();
+    if (audio.current?.ended) onSeek(0);
+    let from = currentTime();
+    let previous = from;
     const check: { mic: number; music: number }[] = [];
     let offset: number | null = null;
     let musicDb = -100;
@@ -120,9 +123,26 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
       // Leaked music arrives late and rings on, so let its level fall slowly.
       musicDb = Math.max(levelDb(musicSamples.subarray(-2048)), musicDb - 1);
 
+      const position = currentTime();
+      if (Math.abs(position - previous) > 0.5) {
+        // The user moved to another part of the song.
+        from = position;
+        recent = [];
+        candidate = null;
+      }
+      previous = position;
+
       if (offset === null) {
-        setMessage("Stay quiet for a moment…");
-        if (musicDb > MUSIC_AUDIBLE) check.push({ mic: micDb, music: musicDb });
+        const muted = micDb < MIC_MUTED;
+        const quiet = musicDb < MUSIC_AUDIBLE;
+        setMessage(
+          muted
+            ? "Your microphone is silent – check that it isn't muted"
+            : quiet
+              ? "Stay quiet – waiting for louder music…"
+              : "Stay quiet for a moment…",
+        );
+        if (!muted && !quiet) check.push({ mic: micDb, music: musicDb });
         if (check.length < CHECK_TICKS) return;
         // Echo cancellation needs the first second to settle.
         offset = leakOffset(check.slice(CHECK_TICKS / 3));
@@ -131,7 +151,7 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
       }
 
       const now = performance.now();
-      const t = currentTime() - DELAY;
+      const t = position - DELAY;
       const targets = targetsAt(chart, t);
       const pitch = micDb > gateDb(musicDb, offset) ? detectPitch(micSamples, context.sampleRate) : null;
       if (pitch === null) {
@@ -144,7 +164,7 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
           !targets.length
             ? "Wait for the next note"
             : now - lastVoice > 2000
-              ? "Can't hear you clearly – sing closer or turn the music down"
+              ? "Can't hear you clearly – sing closer, turn the music down, or stop and press Sing again"
               : "Sing!",
         );
         return;
@@ -220,10 +240,11 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
           </label>
         )}
       </div>
-      {!singing && !error && (
+      {!error && (
         <p className="mt-3 text-sm text-muted">
-          Your voice shows as a blue line, and any octave counts. Without headphones, keep the volume low and sit close.
-          Nothing you sing is recorded.
+          {singing
+            ? "Changed your computer's volume? Stop and press Sing again, or the app may judge the music instead of you."
+            : "Your voice shows as a blue line, and any octave counts. Without headphones, keep the volume low and sit close. Nothing you sing is recorded."}
         </p>
       )}
       {error && (

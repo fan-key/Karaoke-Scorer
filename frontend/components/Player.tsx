@@ -19,6 +19,8 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
   // Where to continue once a newly chosen track has loaded.
   const resume = useRef<{ time: number; playing: boolean } | null>(null);
   const [kind, setKind] = useState<AudioKind>("original");
+  // The latest choice, for Sing: it finishes starting after the click that began it.
+  const chosen = useRef<AudioKind>("original");
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -46,7 +48,8 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
   );
 
   function switchTo(next: AudioKind) {
-    if (next === kind || !audio.current) return;
+    if (next === chosen.current || !audio.current) return;
+    chosen.current = next;
     resume.current ??= { time: audio.current.currentTime, playing: !audio.current.paused };
     setError("");
     setKind(next);
@@ -55,7 +58,10 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
   function onSinging(on: boolean) {
     setSinging(on);
     if (!audio.current) return;
-    if (!on) return audio.current.pause();
+    if (!on) {
+      if (resume.current) resume.current.playing = false;
+      return audio.current.pause();
+    }
     // Never the original: its singer leaking into the mic would look like perfect singing.
     switchTo("instrumental");
     if (resume.current) resume.current.playing = true;
@@ -82,8 +88,8 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      // A button or link reached with the keyboard keeps its own use of Space.
-      if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey || (e.target as Element).closest("button, a")) return;
+      // A control reached with the keyboard keeps its own use of Space.
+      if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey || (e.target as Element).closest("button, a, input[type=checkbox]")) return;
       e.preventDefault();
       if (!e.repeat) toggle();
     }
