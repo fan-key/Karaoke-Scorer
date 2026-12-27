@@ -9,6 +9,7 @@ from queue import Queue
 import soundfile as sf
 
 from app.notes import ANALYSIS_VERSION, build_chart
+from app.octaves import steady_octaves
 from app.pitch import detect_pitch
 from app.separation import separate
 from app.sources import UserError, download_youtube, normalise
@@ -110,11 +111,13 @@ class Pipeline:
         enter(Status.EXTRACTING_PITCH)
         audio, sample_rate = sf.read(vocals, dtype="float32")
         mix, _ = sf.read(master, dtype="float32")
-        frames = detect_pitch(audio.mean(axis=1), sample_rate, mix.mean(axis=1))
+        voice = audio.mean(axis=1)
+        frames = detect_pitch(voice, sample_rate, mix.mean(axis=1))
 
         enter(Status.VALIDATING)
         chart = build_chart(frames)
         if not chart.notes:
             raise UserError("No clear melody was found in this song.")
+        steady_octaves(chart, voice, sample_rate)
         write_atomic(folder / "chart.json", chart.model_dump_json())
         song.quality, song.analysis_version = chart.quality, ANALYSIS_VERSION
