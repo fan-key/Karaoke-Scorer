@@ -36,3 +36,10 @@ def test_upper_voice_is_followed_from_the_start_of_a_doubled_chorus():
     audio = np.concatenate([sing([(53, .5)]), doubled([64, 65, 67, 70, 69, 67]), sing([(65, .5)])])
     chart = charted(audio, [53, 64, 65, 55, 58, 57, 67, 65])
     assert [n.midi_note for n in chart.notes] == [53, 64, 65, 67, 70, 69, 67, 65]
+
+
+def test_doubled_phrase_charted_entirely_low_is_lifted():
+    # Like 2:01 of the same song: smooth either way, so only the second voice gives it away.
+    audio = np.concatenate([sing([(56, .5), (51, .5)]), doubled([65, 67, 70, 69, 70, 69, 67]), sing([(65, .5)])])
+    chart = charted(audio, [56, 51, 53, 55, 58, 57, 58, 57, 67, 65])
+    assert [n.midi_note for n in chart.notes] == [56, 51, 65, 67, 70, 69, 70, 69, 67, 65]

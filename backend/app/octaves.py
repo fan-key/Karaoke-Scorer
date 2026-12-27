@@ -9,7 +9,7 @@ WINDOW = 0.093  # seconds; long enough to tell the harmonics of low voices apart
 # Few of 819 notes by solo singers (vocadito) reach these: about 3% and 1%.
 VOICE_ABOVE = 0.5
 VOICE_BELOW = 0.9
-MOVE_DOWN_COST = 3.0  # semitones per note; moving up is free, as the upper voice is heard as the tune
+LOWER_VOICE_COST = 1.0  # semitones per note; the upper of two voices is heard as the tune
 
 
 def steady_octaves(chart: Chart, vocals: np.ndarray, sample_rate: int) -> None:
@@ -17,17 +17,18 @@ def steady_octaves(chart: Chart, vocals: np.ndarray, sample_rate: int) -> None:
     notes = chart.notes
     if not notes:
         return
-    # Cheapest path through the melody, where jumps and moving down cost.
+    # Cheapest path through the melody, where jumps and following a lower voice cost.
     paths = {0: (0.0, [])}
     previous = notes[0].midi_note
     for note in notes:
         audio = vocals[int(note.start_time * sample_rate):int(note.end_time * sample_rate)]
+        shifts = _possible_shifts(audio, sample_rate, note.frequency)
         paths = {
             shift: min(
-                (cost + abs(note.midi_note + shift - previous - before) + MOVE_DOWN_COST * (shift < 0), path + [shift])
+                (cost + abs(note.midi_note + shift - previous - before) + LOWER_VOICE_COST * (shift < max(shifts)), path + [shift])
                 for before, (cost, path) in paths.items()
             )
-            for shift in _possible_shifts(audio, sample_rate, note.frequency)
+            for shift in shifts
         }
         previous = note.midi_note
     _, shifts = min(paths.values())
