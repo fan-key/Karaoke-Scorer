@@ -5,7 +5,7 @@ import { Lyrics } from "@/components/Lyrics";
 import { PitchChart } from "@/components/PitchChart";
 import { Sing } from "@/components/Sing";
 import { audioUrl, type AudioKind, type Chart, type Song } from "@/lib/api";
-import type { Point } from "@/lib/singing";
+import type { Moment } from "@/lib/singing";
 
 const KINDS: [AudioKind, string][] = [
   ["original", "Original"],
@@ -27,7 +27,7 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
   const [volume, setVolume] = useState(1);
   const [error, setError] = useState("");
   const [singing, setSinging] = useState(false);
-  const voice = useRef<Point[]>([]);
+  const voice = useRef<Moment[]>([]);
   const duration = song.duration ?? 0;
 
   const currentTime = useCallback(() => resume.current?.time ?? audio.current?.currentTime ?? 0, []);
@@ -103,9 +103,19 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
 
   return (
     <section className="mt-6">
-      <p className="text-muted">
-        Melody confidence: <strong className="text-text">{Math.round(chart.quality * 100)}%</strong>
-      </p>
+      <Sing
+        chart={chart}
+        audio={audio}
+        voice={voice}
+        currentTime={currentTime}
+        onSeek={seek}
+        singing={singing}
+        onSinging={onSinging}
+      >
+        <p className="text-muted">
+          Melody confidence: <strong className="text-text">{Math.round(chart.quality * 100)}%</strong>
+        </p>
+      </Sing>
       {chart.quality < 0.6 && (
         <p className="mt-3 rounded-lg border border-warn p-4 text-warn">
           Much of this melody is uncertain, so the chart may be wrong in places.
@@ -178,16 +188,6 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
           setPlaying(false);
           setError("The audio couldn't be loaded. Is the karaoke server running?");
         }}
-      />
-
-      <Sing
-        chart={chart}
-        audio={audio}
-        voice={voice}
-        currentTime={currentTime}
-        onSeek={seek}
-        singing={singing}
-        onSinging={onSinging}
       />
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-5">

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Chart, Note } from "./api";
-import { addPoint, gateDb, judge, leakOffset, targetsAt, toOctaveOf, type Point } from "./singing";
+import { gateDb, judge, leakOffset, pointsFor, record, scoreOf, targetsAt, toOctaveOf, type Moment } from "./singing";
 
 const note = (start_time: number, end_time: number, midi_note: number): Note => ({
   start_time, end_time, midi_note, frequency: 0, note_name: "", confidence: 1,
@@ -48,9 +48,43 @@ test("a silent room still needs an audible voice", () => {
   expect(gateDb(-100, -30)).toBeGreaterThanOrEqual(-55);
 });
 
-test("singing a part again replaces the old line", () => {
-  const points: Point[] = [];
-  for (const t of [1, 2, 3, 4]) addPoint(points, { t, midi: 60 });
-  addPoint(points, { t: 2, midi: 65 });
-  expect(points).toEqual([{ t: 1, midi: 60 }, { t: 2, midi: 65 }]);
+test("points fall from full at half a semitone to none at one and a half", () => {
+  const targets = targetsAt(chart, 1.5);
+  expect([60, 48.5, 61, 59, 61.5, 66].map((midi) => pointsFor(midi, targets))).toEqual([1, 1, 0.5, 0.5, 0, 0]);
+  expect(pointsFor(60, [])).toBeNull();
+});
+
+/** Sings from one time to another, 40 readings a second like the page. */
+function sing(line: Moment[], from: number, to: number, midi: number | null, points: number | null) {
+  for (let t = from; t < to; t += 0.025) record(line, { t, midi, points });
+}
+
+test("score averages what was heard, and says how much that was", () => {
+  const line: Moment[] = [];
+  sing(line, 0, 6, 60, 1);
+  sing(line, 6, 12, 61, 0.5);
+  sing(line, 12, 16, null, 0); // a note the app did not hear
+  sing(line, 16, 30, 60, null); // no note to sing here
+  const { score, heard } = scoreOf(line);
+  expect(score).toBe(75);
+  expect(heard).toBeCloseTo(0.75, 1);
+});
+
+test("no score before five seconds have been heard", () => {
+  const line: Moment[] = [];
+  expect(scoreOf(line)).toEqual({ score: null, heard: 0 });
+  sing(line, 0, 4.8, 60, 1);
+  sing(line, 5, 60, null, 0);
+  expect(scoreOf(line).score).toBeNull();
+  sing(line, 60, 61, 60, 1);
+  expect(scoreOf(line).score).toBe(100);
+});
+
+test("singing a part again replaces only that part", () => {
+  const line: Moment[] = [];
+  sing(line, 0, 20, 60, 0);
+  sing(line, 5.01, 15, 62, 1);
+  expect(scoreOf(line).score).toBe(50);
+  expect(line.filter((m) => m.t > 5.1 && m.t < 14.9).every((m) => m.midi === 62)).toBe(true);
+  expect(line.at(-1)?.midi).toBe(60);
 });

@@ -3,7 +3,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Chart } from "@/lib/api";
 import { midiRange, midiToY, noteAt, rowHeight, timeToX, xToTime, type View } from "@/lib/chart";
-import type { Point } from "@/lib/singing";
+import { slotAt, type Moment } from "@/lib/singing";
 
 const SECONDS = 12;
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -12,7 +12,7 @@ const SHARPS = new Set([1, 3, 6, 8, 10]);
 type Props = {
   chart: Chart;
   /** What the user sang, in the melody's octave. */
-  voice: RefObject<Point[]>;
+  voice: RefObject<Moment[]>;
   currentTime: () => number;
   duration: number;
   onSeek: (time: number) => void;
@@ -125,13 +125,14 @@ export function PitchChart({ chart, voice, currentTime, duration, onSeek }: Prop
       ctx.lineWidth = 3;
       ctx.lineJoin = "round";
       ctx.beginPath();
-      let before: Point | null = null;
-      for (const p of voice.current) {
-        if (p.t < v.startTime || p.t > end) continue;
-        const joined = before && p.t - before.t < 0.15 && Math.abs(p.midi - before.midi) < 6;
-        if (joined) ctx.lineTo(timeToX(p.t, v), midiToY(p.midi, v));
-        else ctx.moveTo(timeToX(p.t, v), midiToY(p.midi, v));
-        before = p;
+      let before: number | null = null;
+      for (const p of voice.current.slice(slotAt(v.startTime), slotAt(end))) {
+        const m = p?.midi ?? null; // nothing is kept for parts not sung yet
+        if (m !== null) {
+          if (before !== null && Math.abs(m - before) < 6) ctx.lineTo(timeToX(p.t, v), midiToY(m, v));
+          else ctx.moveTo(timeToX(p.t, v), midiToY(m, v));
+        }
+        before = m;
       }
       ctx.stroke();
 

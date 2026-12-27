@@ -1,6 +1,6 @@
 # Karaoke Scorer
 
-Turns a song into a melody chart, and shows your voice on it as you sing: on pitch, too low or too high. There is no score yet.
+Turns a song into a melody chart, and shows your voice on it as you sing: too low, perfect or too high, with a live score.
 
 ## Setup (Windows, Python 3.11, Node 20)
 
@@ -45,8 +45,22 @@ cd ../frontend && npm test && npm run lint && npm run build
 ## Singing
 
 - Press **Sing** and stay quiet for the first 3 seconds, so the app can learn how much music the microphone picks up.
-- Any octave counts, and on pitch means within half a semitone. Your voice stays in the browser and is not recorded.
+- Any octave counts, and perfect means within half a semitone. Your voice stays in the browser and is not recorded.
 - Laptop speakers work, but the app says it can't hear you when the music is nearly as loud as your voice. Wired headphones are better; Bluetooth delay makes you look late.
+
+### Score
+
+The average over every moment heard on a note: full points within half a semitone, none from 1.5 semitones. Notes the app did not hear are left out, and "Heard" shows how much it heard. Going back replaces that part; pressing Sing starts again. Scores are not saved.
+
+Checked by scoring each of three songs' own separated vocals, whole and altered, without music leaking in:
+
+| Singing | Score |
+|---|---|
+| Original singer, in either octave | 93 to 95 (heard 62 to 75%) |
+| One semitone flat throughout | 51 to 56 |
+| Random notes | 17 to 20 |
+| One steady note | 11 to 14 |
+| Three semitones flat | 1 to 5 |
 
 ## Lyrics
 

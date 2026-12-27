@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Chart } from "@/lib/api";
 import { micError, openMic } from "@/lib/mic";
 import { detectPitch, levelDb } from "@/lib/pitch";
-import { addPoint, gateDb, judge, leakOffset, targetsAt, toOctaveOf, type Point, type Verdict } from "@/lib/singing";
+import {
+  gateDb, judge, leakOffset, pointsFor, record, scoreOf, targetsAt, toOctaveOf, type Moment, type Verdict,
+} from "@/lib/singing";
 
 const TICK = 25; // ms
 const CHECK_TICKS = 120; // 3 s of audible music
@@ -15,7 +17,7 @@ const DELAY = 0.1;
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const VERDICTS: Record<Verdict, { text: string; className: string }> = {
-  on: { text: "✓ On pitch", className: "text-note" },
+  on: { text: "✓ Perfect", className: "text-note" },
   low: { text: "▲ Too low – go higher", className: "text-warn" },
   high: { text: "▼ Too high – go lower", className: "text-warn" },
 };
@@ -23,21 +25,24 @@ const VERDICTS: Record<Verdict, { text: string; className: string }> = {
 type Props = {
   chart: Chart;
   audio: RefObject<HTMLAudioElement | null>;
-  voice: RefObject<Point[]>;
+  voice: RefObject<Moment[]>;
   currentTime: () => number;
   onSeek: (time: number) => void;
   singing: boolean;
   /** Called with true to start the instrumental, and false to stop. */
   onSinging: (on: boolean) => void;
+  /** Shown on the left while not singing. */
+  children: ReactNode;
 };
 
-export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSinging }: Props) {
+export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSinging, children }: Props) {
   const [headphones, setHeadphones] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [heard, setHeard] = useState("");
+  const [result, setResult] = useState<ReturnType<typeof scoreOf> | null>(null);
   const meter = useRef<HTMLMeterElement>(null);
   const graph = useRef<{ context: AudioContext; music: AnalyserNode } | null>(null);
   const release = useRef<(() => void) | null>(null);
@@ -102,7 +107,9 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
     let musicDb = -100;
     let recent: number[] = [];
     let candidate: { verdict: Verdict; ticks: number } | null = null;
+    let lastMidi: number | null = null;
     let lastVoice = 0;
+    let lastScore = 0;
     let lastVerdict = 0;
 
     const timer = setInterval(() => {
@@ -147,12 +154,20 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
         // Echo cancellation needs the first second to settle.
         offset = leakOffset(check.slice(CHECK_TICKS / 3));
         lastVoice = performance.now();
+        voice.current = [];
+        setResult(scoreOf([]));
         return onSeek(from);
       }
 
       const now = performance.now();
       const t = position - DELAY;
       const targets = targetsAt(chart, t);
+      // Not heard, until a pitch below says otherwise.
+      record(voice.current, { t, midi: null, points: targets.length ? 0 : null });
+      if (now - lastScore > 250) {
+        lastScore = now;
+        setResult(scoreOf(voice.current));
+      }
       const pitch = micDb > gateDb(musicDb, offset) ? detectPitch(micSamples, context.sampleRate) : null;
       if (pitch === null) {
         recent = [];
@@ -178,20 +193,19 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
       const nearest = Math.round(midi);
       setHeard(`${NAMES[((nearest % 12) + 12) % 12]}${Math.floor(nearest / 12) - 1}`);
 
-      const line = voice.current;
-      const near = targets[0]?.midi_note ?? line[line.length - 1]?.midi;
-      addPoint(line, { t, midi: near === undefined ? midi : toOctaveOf(midi, near) });
+      lastMidi = toOctaveOf(midi, targets[0]?.midi_note ?? lastMidi ?? midi);
+      record(voice.current, { t, midi: lastMidi, points: pointsFor(midi, targets) });
 
-      const result = judge(midi, targets);
-      if (!result) {
+      const judged = judge(midi, targets);
+      if (!judged) {
         candidate = null;
         if (now - lastVerdict > 400) setVerdict(null);
         return setMessage("Wait for the next note");
       }
-      candidate = candidate?.verdict === result ? { verdict: result, ticks: candidate.ticks + 1 } : { verdict: result, ticks: 1 };
+      candidate = { verdict: judged, ticks: candidate?.verdict === judged ? candidate.ticks + 1 : 1 };
       if (candidate.ticks >= 4) {
         lastVerdict = now;
-        setVerdict(result);
+        setVerdict(judged);
       }
     }, TICK);
 
@@ -208,45 +222,58 @@ export function Sing({ chart, audio, voice, currentTime, onSeek, singing, onSing
 
   const shown = verdict && VERDICTS[verdict];
   return (
-    <section aria-label="Sing along" className="mt-6 rounded-2xl bg-panel p-5">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-        <button
-          onClick={() => (singing ? stop() : void start())}
-          onMouseDown={(e) => e.preventDefault()}
-          disabled={starting}
-          className={`h-14 rounded-full px-7 font-semibold disabled:opacity-50 ${singing ? "bg-line" : "bg-voice text-ink"}`}
-        >
-          {starting ? "Starting…" : singing ? "Stop singing" : "Sing"}
-        </button>
-        {singing ? (
-          <>
-            <p className={`min-w-0 flex-1 text-2xl font-bold ${shown?.className ?? "text-muted"}`}>
-              {shown?.text ?? message}
-            </p>
-            <div className="flex items-center gap-3 text-muted">
-              <span className="w-10 text-right tabular-nums">{heard || "–"}</span>
-              <meter ref={meter} aria-label="Microphone level" min={-70} max={0} className="w-28" />
+    <section aria-label="Sing along">
+      <div className="flex min-h-20 flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-64">
+          {singing ? (
+            <>
+              <p className="min-h-6 font-semibold">{!shown && message}</p>
+              <div className="mt-1 flex items-center gap-3 text-sm text-muted">
+                <meter ref={meter} aria-label="Microphone level" min={-70} max={0} className="w-28" />
+                <span>{heard ? `You: ${heard}` : "Listening"}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              {children}
+              <label className="mt-1 flex items-center gap-2 text-sm text-muted">
+                <input
+                  type="checkbox"
+                  checked={headphones}
+                  onChange={(e) => setHeadphones(e.target.checked)}
+                  className="size-4 accent-voice"
+                />
+                I&apos;m using headphones
+              </label>
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-3">
+          {shown && <p className={`text-2xl font-bold ${shown.className}`}>{shown.text}</p>}
+          {result && (
+            <div role="group" aria-label="Score" className="text-right">
+              <p className="text-3xl font-bold tabular-nums">
+                {result.score ?? "–"}
+                <span className="text-base font-normal text-muted"> / 100</span>
+              </p>
+              <p className="text-sm text-muted tabular-nums">Heard {Math.round(result.heard * 100)}%</p>
             </div>
-          </>
-        ) : (
-          <label className="flex items-center gap-2 text-muted">
-            <input
-              type="checkbox"
-              checked={headphones}
-              onChange={(e) => setHeadphones(e.target.checked)}
-              className="size-4 accent-voice"
-            />
-            I&apos;m using headphones
-          </label>
-        )}
+          )}
+          <button
+            onClick={() => (singing ? stop() : void start())}
+            onMouseDown={(e) => e.preventDefault()}
+            disabled={starting}
+            className={`h-14 rounded-full px-7 font-semibold disabled:opacity-50 ${singing ? "bg-line" : "bg-voice text-ink"}`}
+          >
+            {starting ? "Starting…" : singing ? "Stop singing" : "Sing"}
+          </button>
+        </div>
       </div>
-      {!error && (
-        <p className="mt-3 text-sm text-muted">
-          {singing
-            ? "Changed your computer's volume? Stop and press Sing again, or the app may judge the music instead of you."
-            : "Your voice shows as a blue line, and any octave counts. Without headphones, keep the volume low and sit close. Nothing you sing is recorded."}
-        </p>
-      )}
+      <p className="mt-2 text-sm text-muted">
+        {singing
+          ? "Changed your computer's volume? Stop and press Sing again, or the app may judge the music instead of you."
+          : "Your voice shows as a blue line, and any octave counts. Without headphones, keep the volume low and sit close. Nothing you sing is recorded."}
+      </p>
       {error && (
         <p role="alert" className="mt-4 rounded-lg border border-bad p-4 text-bad">
           {error}
