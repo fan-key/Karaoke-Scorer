@@ -150,6 +150,8 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
         <span className="w-10 tabular-nums">{clock(duration)}</span>
       </div>
 
+      <Lyrics song={song} currentTime={currentTime} />
+
       <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
         <li>
           <span aria-hidden className="mr-2 inline-block h-3 w-6 rounded bg-note" />
@@ -171,8 +173,6 @@ export function Player({ song, chart }: { song: Song; chart: Chart }) {
           You
         </li>
       </ul>
-
-      <Lyrics song={song} currentTime={currentTime} />
 
       <audio
         ref={audio}

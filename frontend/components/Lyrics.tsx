@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getLyrics, moveLyrics, searchLyrics, type Lyrics as LyricsData, type Song } from "@/lib/api";
 import { lineAt } from "@/lib/lyrics";
 
 const STEP = 0.5; // seconds per click
+const LEAD = 0.2; // seconds a line starts gliding in before it is sung
 
 export function Lyrics({ song, currentTime }: { song: Song; currentTime: () => number }) {
   const [lyrics, setLyrics] = useState<LyricsData | null>(null);
   const [index, setIndex] = useState(-1);
+  const list = useRef<HTMLOListElement>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
@@ -25,7 +27,13 @@ export function Lyrics({ song, currentTime }: { song: Song; currentTime: () => n
 
   useEffect(() => {
     if (!lyrics?.lines.length) return;
-    const timer = setInterval(() => setIndex(lineAt(lyrics.lines, currentTime() - lyrics.offset)), 50);
+    const timer = setInterval(() => {
+      const now = lineAt(lyrics.lines, currentTime() - lyrics.offset + LEAD);
+      setIndex(now);
+      // Measured every time, because lines wrap differently when the window changes size.
+      const line = list.current?.children[Math.max(now, 0)] as HTMLElement | undefined;
+      if (line) list.current!.style.transform = `translateY(${-line.offsetTop - line.offsetHeight / 2}px)`;
+    }, 50);
     return () => clearInterval(timer);
   }, [lyrics, currentTime]);
 
@@ -49,9 +57,21 @@ export function Lyrics({ song, currentTime }: { song: Song; currentTime: () => n
   return (
     <section aria-label="Lyrics" className="mt-6">
       {timed ? (
-        <div className="min-h-24 text-center break-words">
-          <p className="min-h-9 text-3xl font-bold">{lyrics.lines[index]?.text || "♪"}</p>
-          <p className="mt-2 text-lg text-muted">{lyrics.lines[index + 1]?.text}</p>
+        <div className="h-40 overflow-hidden mask-[linear-gradient(transparent,black_30%,black_70%,transparent)]">
+          <ol
+            ref={list}
+            className="relative top-1/2 text-center text-3xl font-bold break-words transition-transform duration-500 ease-out motion-reduce:transition-none"
+          >
+            {lyrics.lines.map((line, i) => (
+              <li
+                key={i}
+                aria-current={i === index || undefined}
+                className={`py-2 transition duration-500 ease-out motion-reduce:transition-none ${i === index ? "" : "scale-85 opacity-35"}`}
+              >
+                {line.text || "♪"}
+              </li>
+            ))}
+          </ol>
         </div>
       ) : lyrics?.plain ? (
         <div tabIndex={0} aria-label="Lyrics without timing" className="max-h-56 overflow-y-auto rounded-2xl bg-panel p-5 whitespace-pre-line">

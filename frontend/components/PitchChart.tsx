@@ -174,7 +174,7 @@ export function PitchChart({ chart, voice, currentTime, duration, onSeek }: Prop
       ref={ref}
       role="img"
       aria-label={`Melody chart with ${chart.notes.length} notes and ${chart.uncertain.length} uncertain sections`}
-      className="h-80 w-full cursor-pointer rounded-2xl bg-panel"
+      className="h-[clamp(14rem,34vh,20rem)] w-full cursor-pointer rounded-2xl bg-panel"
       onPointerMove={(e) => {
         pointer.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
       }}
